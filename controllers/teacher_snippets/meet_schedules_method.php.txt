@@ -1,0 +1,38 @@
+<?php
+// Reemplaza COMPLETAMENTE tu método meet_schedules() por este
+public function meet_schedules()
+{
+    $pdo = $this->pdo ?? ($GLOBALS['pdo'] ?? null);
+    $user = $_SESSION['user'] ?? null;
+    $role = $user['rol'] ?? ($user['role'] ?? 'student');
+    if (!$user || !in_array($role, ['admin','teacher'], true)) {
+        http_response_code(403);
+        echo 'No autorizado';
+        return;
+    }
+
+    // Detectar tabla existente entre varias candidatas
+    $tables = ['course_meetings','meet_schedules','meetings','class_links'];
+    $table = null;
+    foreach ($tables as $t) { try { $pdo->query("SELECT 1 FROM `$t` LIMIT 1"); $table=$t; break; } catch (Throwable $e) {} }
+    if (!$table) { echo 'No existe tabla de sesiones.'; return; }
+
+    // Detectar columnas y elegir una segura para ORDER BY
+    $cols = $pdo->query("SHOW COLUMNS FROM `$table`")->fetchAll(PDO::FETCH_COLUMN);
+    $prefer = ['scheduled_at','start_at','meeting_at','fecha_programada','fecha_inicio','start_time','date','created_at','id'];
+    $orderCol = 'id';
+    foreach ($prefer as $c) { if (in_array($c, $cols, true)) { $orderCol = $c; break; } }
+
+    $sql = "SELECT * FROM `$table` ORDER BY `$orderCol` DESC";
+    $rows = $pdo->query($sql)->fetchAll(PDO::FETCH_ASSOC);
+
+    // Columna amigable de fecha
+    $dateCol = null; foreach($prefer as $c){ if($c!=='id' && in_array($c,$cols,true)){ $dateCol=$c; break; } }
+    foreach($rows as &$r){ $r['_when'] = $dateCol ? ($r[$dateCol] ?? null) : null; } unset($r);
+
+    $courses = []; try { $courses = $pdo->query("SELECT id, nombre AS name FROM courses ORDER BY nombre")->fetchAll(PDO::FETCH_ASSOC); } catch(Throwable $e){}
+
+    include __DIR__ . '/../views/layout/header.php';
+    include __DIR__ . '/../views/teacher/meet_schedules.php';
+    include __DIR__ . '/../views/layout/footer.php';
+}
